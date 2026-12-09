@@ -1,0 +1,12 @@
+{
+  "name": "fil-rouge-etudiants",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env serveur.js"
+  },
+  "dependencies": {
+    "argon2": "^0.45.2",
+    "jsonwebtoken": "^9.0.3"
+  }
+}
