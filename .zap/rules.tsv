@@ -1,0 +1,5 @@
+10021	WARN	(X-Content-Type-Options Header Missing)
+10038	WARN	(Content Security Policy (CSP) Header Not Set)
+10020	FAIL	(Anti-clickjacking Header)
+40012	FAIL	(Cross Site Scripting (Reflected))
+40018	FAIL	(SQL Injection)

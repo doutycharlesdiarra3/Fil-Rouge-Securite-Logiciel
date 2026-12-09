@@ -1,0 +1,99 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # 1. Détection de secrets (20 min)
+  gitleaks:
+    name: 1. Gitleaks - Secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 2. Analyse statique SAST (30 min)
+  semgrep:
+    name: 2. Semgrep - SAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: semgrep/semgrep-action@v1
+        with:
+          config: p/ci p/javascript
+
+  # 3. Dépendances SCA + SBOM (40 min)
+  trivy-sbom:
+    name: 3. Trivy - Dépendances & SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scanner les vulnérabilités des dépendances
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+
+      - name: Générer le SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - name: Sauvegarder le SBOM en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+
+  # 4. Scan dynamique DAST avec ZAP (30 min)
+  zap-dast:
+    name: 4. OWASP ZAP - DAST
+    runs-on: ubuntu-latest
+    needs: [ gitleaks, semgrep, trivy-sbom ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Démarrer l'application sur l'environnement de test
+        env:
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          PAIEMENT_SECRET: ${{ secrets.PAIEMENT_SECRET }}
+        run: |
+          node serveur.js &
+          for i in $(seq 1 30); do
+            if curl -sf "http://127.0.0.1:3001/recherche?q=test" > /dev/null; then
+              echo "Serveur prêt"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Scan ZAP et blocage sur règles choisies
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: 'http://127.0.0.1:3001'
+          rules_file_name: '.zap/rules.tsv'
+          cmd_options: '-a'
