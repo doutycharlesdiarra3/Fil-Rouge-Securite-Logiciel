@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # 1. Détection de secrets (20 min)
+  # 1. Détection de secrets avec Gitleaks
   gitleaks:
     name: 1. Gitleaks - Secrets
     runs-on: ubuntu-latest
@@ -21,7 +21,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 2. Analyse statique SAST (30 min)
+  # 2. Analyse statique SAST avec Semgrep
   semgrep:
     name: 2. Semgrep - SAST
     runs-on: ubuntu-latest
@@ -31,7 +31,7 @@ jobs:
         with:
           config: p/ci p/javascript
 
-  # 3. Dépendances SCA + SBOM (40 min)
+  # 3. Dépendances et image avec Trivy + SBOM
   trivy-sbom:
     name: 3. Trivy - Dépendances & SBOM
     runs-on: ubuntu-latest
@@ -62,7 +62,7 @@ jobs:
           name: sbom-cyclonedx
           path: sbom.cdx.json
 
-  # 4. Scan dynamique DAST avec ZAP (30 min)
+  # 4. Scan dynamique DAST avec ZAP
   zap-dast:
     name: 4. OWASP ZAP - DAST
     runs-on: ubuntu-latest
@@ -96,4 +96,5 @@ jobs:
         with:
           target: 'http://127.0.0.1:3001'
           rules_file_name: '.zap/rules.tsv'
+          allow_issue_writing: false
           cmd_options: '-a'
